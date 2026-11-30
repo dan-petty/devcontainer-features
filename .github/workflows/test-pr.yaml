@@ -249,3 +249,22 @@ jobs:
         if: hashFiles('test/_global/scenarios.json') != ''
         timeout-minutes: 25
         run: npm run test:global
+
+  # The one result of the tests, which the ruleset of main can require. It cannot require a
+  # matrix job: a job that runs reports "<job> (<feature>, <image>)" and no check with the
+  # bare job name. always() starts this job also after a failure or a cancel, because a
+  # skipped required check passes. A test job can be skipped when the changed files select no
+  # test of it. detect-changes selects the tests, so it must succeed. A new test job goes in
+  # needs and in allowed-skips.
+  feature-tests:
+    name: Feature tests
+    needs: [detect-changes, test, test-scenarios, podman-host, test-global]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}
+          allowed-skips: test, test-scenarios, podman-host, test-global
