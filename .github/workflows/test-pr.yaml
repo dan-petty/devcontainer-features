@@ -25,6 +25,9 @@ jobs:
     outputs:
       features: ${{ steps.ids.outputs.features || '[]' }}
       global: ${{ steps.filter.outputs.global == 'true' || steps.filter.outputs.tooling == 'true' }}
+      # The shards of test-scenarios, as the numbers from 0 with no gap. The matrix of that job
+      # and its step that divides scenarios.json read this one list.
+      shards: "[0, 1]"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -133,6 +136,9 @@ jobs:
           fi
           grep -F '(!) podman-in-podman and podman-outside-podman cannot be in one container.' <<< "$out"
 
+  # The CLI runs the scenarios one after the other, so the shards divide the scenarios of a
+  # Feature between jobs. Scenarios with equal "features" stay in one shard, because they
+  # can use the same layers of the Docker build cache.
   test-scenarios:
     needs: [detect-changes]
     if: needs.detect-changes.outputs.features != '[]'
@@ -143,6 +149,7 @@ jobs:
       matrix:
         features: ${{ fromJSON(needs.detect-changes.outputs.features) }}
         baseImage: ["debian:sid", "debian:trixie", "ubuntu:noble"]
+        shard: ${{ fromJSON(needs.detect-changes.outputs.shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -160,6 +167,23 @@ jobs:
           if [ -f "$file" ]; then
             jq --arg image "$BASE_IMAGE" 'walk(if . == "debian:sid" then $image else . end)' "$file" > "$RUNNER_TEMP/scenarios.json"
             mv "$RUNNER_TEMP/scenarios.json" "$file"
+          fi
+
+      # --filter of the CLI takes one part of one name, so the shard edits the file. A shard
+      # of a Feature with one group of scenarios can have no scenario.
+      - name: "Keep the scenarios of shard ${{ matrix.shard }}"
+        env:
+          FEATURE: ${{ matrix.features }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ needs.detect-changes.outputs.shards }}
+        run: |
+          file="test/$FEATURE/scenarios.json"
+          if [ -f "$file" ]; then
+            jq --argjson shard "$SHARD" --argjson shards "$SHARDS" \
+              'to_entries | group_by(.value.features) | [.[range($shard; length; $shards | length)][]] | from_entries' \
+              "$file" > "$RUNNER_TEMP/scenarios.json"
+            mv "$RUNNER_TEMP/scenarios.json" "$file"
+            jq -r '"Scenarios of this shard: " + (keys_unsorted | join(" "))' "$file"
           fi
 
       - name: "Start the Podman API services of the runner"
@@ -264,7 +288,7 @@ jobs:
         run: npm run test:global
 
   # The one result of the tests, which the ruleset of main can require. It cannot require a
-  # matrix job: a job that runs reports "<job> (<feature>, <image>)" and no check with the
+  # matrix job: a job that runs reports "<job> (<matrix values>)" and no check with the
   # bare job name. always() starts this job also after a failure or a cancel, because a
   # skipped required check passes. A test job can be skipped when the changed files select no
   # test of it. detect-changes selects the tests, so it must succeed. A new test job goes in
