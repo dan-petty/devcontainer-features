@@ -78,6 +78,12 @@ rulesets:
         parameters:
           do_not_enforce_on_create: true
           required_status_checks:
+            - context: Feature tests
+              integration_id: 15368
+            - context: lint
+              integration_id: 15368
+            - context: validate
+              integration_id: 15368
             - context: PR title / Semantic PR title
               integration_id: 15368
           strict_required_status_checks_policy: false

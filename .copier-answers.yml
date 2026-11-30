@@ -5,7 +5,7 @@ code_coverage: false
 code_owner: '@dan-petty'
 extra_labels: {}
 release_flow: false
-required_checks: ''
+required_checks: Feature tests,lint,validate
 scope_descriptions:
     devcontainer: The dev container in .devcontainer/
     github: GitHub repository settings and GitHub integrations
