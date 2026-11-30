@@ -25,13 +25,15 @@ jobs:
     outputs:
       features: ${{ steps.ids.outputs.features || '[]' }}
       global: ${{ steps.filter.outputs.global == 'true' || steps.filter.outputs.tooling == 'true' }}
-      # The shards of test-scenarios, as the numbers from 0 with no gap. The matrix of that job
-      # and its step that divides scenarios.json read this one list.
-      shards: "[0, 1]"
+      shards: ${{ steps.shards.outputs.shards }} # the matrix of test-scenarios
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: "List the shards of the scenarios"
+        id: shards
+        run: .github/scripts/scenario-shards.sh list >> "$GITHUB_OUTPUT"
 
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
@@ -47,6 +49,7 @@ jobs:
               - "package.json"
               - "package-lock.json"
               - ".github/scripts/start-podman-host.sh"
+              - ".github/scripts/scenario-shards.sh"
               - ".github/workflows/test-pr.yaml"
 
       # The second part of a changed path src/<id>/... or test/<id>/... is the Feature id,
@@ -136,9 +139,8 @@ jobs:
           fi
           grep -F '(!) podman-in-podman and podman-outside-podman cannot be in one container.' <<< "$out"
 
-  # The CLI runs the scenarios one after the other, so the shards divide the scenarios of a
-  # Feature between jobs. Scenarios with equal "features" stay in one shard, because they
-  # can use the same layers of the Docker build cache.
+  # The CLI runs the scenarios one after the other, so .github/scripts/scenario-shards.sh
+  # divides the scenarios of a Feature between jobs.
   test-scenarios:
     needs: [detect-changes]
     if: needs.detect-changes.outputs.features != '[]'
@@ -169,22 +171,11 @@ jobs:
             mv "$RUNNER_TEMP/scenarios.json" "$file"
           fi
 
-      # --filter of the CLI takes one part of one name, so the shard edits the file. A shard
-      # of a Feature with one group of scenarios can have no scenario.
       - name: "Keep the scenarios of shard ${{ matrix.shard }}"
         env:
           FEATURE: ${{ matrix.features }}
           SHARD: ${{ matrix.shard }}
-          SHARDS: ${{ needs.detect-changes.outputs.shards }}
-        run: |
-          file="test/$FEATURE/scenarios.json"
-          if [ -f "$file" ]; then
-            jq --argjson shard "$SHARD" --argjson shards "$SHARDS" \
-              'to_entries | group_by(.value.features) | [.[range($shard; length; $shards | length)][]] | from_entries' \
-              "$file" > "$RUNNER_TEMP/scenarios.json"
-            mv "$RUNNER_TEMP/scenarios.json" "$file"
-            jq -r '"Scenarios of this shard: " + (keys_unsorted | join(" "))' "$file"
-          fi
+        run: .github/scripts/scenario-shards.sh keep "$FEATURE" "$SHARD"
 
       - name: "Start the Podman API services of the runner"
         if: matrix.features == 'podman-outside-podman'
