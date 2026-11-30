@@ -10,7 +10,7 @@
 - Make each `*.sh` file pass `shellcheck` at its default severity.
 - Write `test/<id>/scenarios.json` as JSON with no comments, and use `debian:sid` as the image of a scenario. The scenario jobs of `test-pr.yaml` replace each `debian:sid` in the file with their base image.
 
-The `Lint` workflow runs `shellcheck` on each tracked `*.sh` file. It also checks the version and the README of each changed Feature.
+The `Lint` workflow calls the [shared workflow lint](https://github.com/dan-petty/github-workflows/blob/main/.github/workflows/lint.yml) of dan-petty/github-workflows. Its check `Workflows / Lint` runs `actionlint` on the workflows, `shellcheck` on each tracked `*.sh` file and `zizmor` on `.github/`. The job `lint` reads that result first: when the shared lint does not succeed, `lint` fails and runs no other check. Then `lint` compares the two copies of `scripts/podman-common.sh`, and checks the README of each Feature and, on a pull request, the version of each changed Feature.
 
 ### Test scripts and shellcheck
 
@@ -55,12 +55,16 @@ npm test
 # Only the scenarios in test/_global
 npm run test:global
 
-# The shell scripts
+# The workflows and the shell scripts, as the shared workflow lint checks them
+actionlint
 git ls-files -z '*.sh' | xargs -0r shellcheck
+zizmor --offline .github/
 
 # The README of each Feature
 npm run docs
 ```
+
+`Workflows / Lint` takes the versions of `actionlint`, `shellcheck` and `zizmor` from the `mise.toml` of dan-petty/github-workflows at the commit that `lint.yaml` pins. Use these versions to get the same result.
 
 The `test`, `test-scenarios` and `podman-host` jobs of `test-pr.yaml` test on `debian:sid`, `debian:trixie` and `ubuntu:noble`, on linux/amd64 only. A scenario with `keepid` in its name also runs in the `podman-host` job of `test-pr.yaml`. That job gives the rootless Podman of the runner the name `docker`. The CLI then starts a container with a non-root remote user with `--userns=keep-id`. Every scenario also runs under Docker in the `test-scenarios` job. The `test-global` job of `test-pr.yaml` runs `npm run test:global` on `ubuntu-latest` when a file under `test/_global` changes, and each global scenario runs on the image that `test/_global/scenarios.json` names.
 
@@ -74,14 +78,14 @@ Rootless Podman with `--userns=keep-id` starts the container as the host user. O
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `lint.yaml` | each pull request, each push to `main` | shellcheck, the compare of the two copies of `scripts/podman-common.sh`, the README check and the version check (with `semver`) |
+| `lint.yaml` | each pull request, each push to `main` | the shared workflow lint (`actionlint`, `shellcheck`, `zizmor`) as `Workflows / Lint`; `lint` gives its result, and runs the compare of the two copies of `scripts/podman-common.sh`, the README check and the version check (with `semver`) |
 | `validate-metadata-files.yml` | each pull request | validates each `devcontainer-feature.json` against the schema |
 | `test-pr.yaml` | each pull request | tests each Feature with a changed file in `src/<id>/` or `test/<id>/` on `debian:sid`, `debian:trixie` and `ubuntu:noble`, and the scenarios in `test/_global` when a file under it changes; reports one result as `Feature tests` |
 | `test-all.yaml` | each push to `main`, each Monday, by hand | tests each Feature alone on `debian:sid`, then all Features except podman-outside-podman together in one container, and in a third job the scenarios in `test/_global` |
 | `test-manual.yaml` | by hand | tests the given Features on the given base image |
 | `release.yaml` | each push to `main` that changes `src/` | publishes the Features to GHCR, one run at a time |
 
-Each workflow runs on `ubuntu-latest`. A workflow that uses the CLI installs it from `package-lock.json` with `npm ci`.
+Each job of these workflows runs on `ubuntu-latest`, except `Workflows / Lint`: the shared workflow selects its runner, `ubuntu-26.04`. A workflow that uses the CLI installs it from `package-lock.json` with `npm ci`.
 
 ## Release
 
@@ -89,4 +93,4 @@ After the merge, `release.yaml` publishes each Feature with a new version to `gh
 
 ## Dependencies
 
-Renovate updates the CLI and `semver` in `package.json` and `package-lock.json`, the actions in `.github/workflows/`, and the image in `.devcontainer/devcontainer.json`. The Feature tag `1` in that file takes each release 1.x at the next build of the dev container, so the repository keeps no `devcontainer-lock.json`. `.github/renovate.json` extends the shared preset `github>dan-petty/infra//renovate/base` of [infra](https://github.com/dan-petty/infra).
+Renovate updates the CLI and `semver` in `package.json` and `package-lock.json`, the actions in `.github/workflows/`, the commit of the shared workflow lint in `lint.yaml`, and the image in `.devcontainer/devcontainer.json`. The Feature tag `1` in that file takes each release 1.x at the next build of the dev container, so the repository keeps no `devcontainer-lock.json`. `.github/renovate.json` extends the shared preset `github>dan-petty/infra//renovate/base` of [infra](https://github.com/dan-petty/infra).
