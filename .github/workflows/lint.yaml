@@ -10,10 +10,28 @@ permissions:
   contents: read # read the files and the git history
 
 jobs:
+  # The shared lint runs actionlint, shellcheck and zizmor, at the versions of the pinned commit of
+  # dan-petty/github-workflows. Its check has the name "Workflows / Lint". Renovate updates the
+  # commit and the tag in the comment.
+  workflows:
+    name: Workflows
+    uses: dan-petty/github-workflows/.github/workflows/lint.yml@c1a7286ac879cc7aadba76654037b1a5fe9e0712 # v0.3.2
+    permissions:
+      contents: read # check out the repository
+
+  # The ruleset of main requires lint, so this job also gives the result of the shared lint. Its
+  # first step fails the job when the job workflows does not succeed. always() starts this job
+  # also after a failure or a cancel, because a skipped required check passes.
   lint:
+    needs: [workflows]
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
@@ -23,9 +41,6 @@ jobs:
         run: |
           npm ci
           npx devcontainer --version
-
-      - name: "Check the shell scripts with shellcheck"
-        run: git ls-files -z '*.sh' | xargs -0r shellcheck
 
       # Both Podman Features source the same shared file. Change the two copies together.
       - name: "Check that the two copies of podman-common.sh are the same"
