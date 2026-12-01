@@ -93,7 +93,8 @@
                 "upgradePackages": false
             },
             "ghcr.io/devcontainers/features/docker-in-docker:4": {
-                "moby": false
+                "moby": false,
+                "dockerDashComposeVersion": "none"
             },
             "podman-in-podman": {
                 "dockerCompat": true
