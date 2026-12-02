@@ -15,7 +15,7 @@ jobs:
   # commit and the tag in the comment.
   workflows:
     name: Workflows
-    uses: dan-petty/github-workflows/.github/workflows/lint.yml@541d2caa1d86c23796f714c50781a7c9d0896828 # v0.7.3
+    uses: dan-petty/github-workflows/.github/workflows/lint.yml@6414cd1ebf2b0327baa6a5ab57377ffe2910b2bb # v0.8.1
     permissions:
       contents: read # check out the repository
 
