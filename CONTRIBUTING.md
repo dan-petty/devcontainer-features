@@ -95,7 +95,7 @@ Each job of these workflows runs on `ubuntu-latest`, except `Workflows / Lint`: 
 
 ## Release
 
-After the merge, `release.yaml` publishes each Feature with a new version to `ghcr.io/dan-petty/devcontainer-features/<id>`. It also adds the git tag `feature_<id>_<version>`. GHCR makes a new package private, so the owner makes each package public after its first release.
+After the merge, `release.yaml` publishes each Feature with a new version to `ghcr.io/dan-petty/devcontainer-features/<id>`. It also adds the git tag `feature_<id>_<version>`. GHCR makes a new package private, and no API of GitHub sets the visibility of a package. So a person makes each package public in the web interface after its first release: this step needs the login of a person at a provider. Then an agent requests an anonymous token from `https://ghcr.io/token?scope=repository:dan-petty/devcontainer-features/<id>:pull` and reads `https://ghcr.io/v2/dan-petty/devcontainer-features/<id>/tags/list` with it. The status `200` shows a public package. After a `403`, the agent comments the evidence on the release item and checks again at most 2 times, 1 hour apart.
 
 ## Dependencies
 
