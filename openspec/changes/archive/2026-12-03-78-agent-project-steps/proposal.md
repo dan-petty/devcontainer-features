@@ -6,10 +6,10 @@ The owner decided on 2026-12-03 that an agent does each project management step 
 
 ## What Changes
 
-- Replace the sentence "Only a person merges pull requests." in `AGENTS.md` with the sentence of the template `AGENTS.md.j2` of dan-petty/devops-cli. A person keeps the merge, a secret value that an agent would see, and work on hardware. An agent does each other step that a command can do, with a second agent that checks the result and at most 1 retry.
-- Replace `openspec/config.yaml` with the file of `templates/repository/openspec/config.yaml` of dan-petty/github-workflows. An agent writes the first line of context from `README.md` and runs each check that a command can do. A person keeps only a check that needs hardware, a secret value that an agent would see, a login of a person at a provider, or a merge.
+- Replace the sentence "Only a person merges pull requests." in `AGENTS.md` with the sentence of the template `AGENTS.md.j2` of dan-petty/devops-cli. A person keeps 7 steps: the merge outside homelab, a secret value, work on hardware, a release, the rotation of an exposed credential or of one that needs a provider login, a risk accepted past the 14-day limit, and any edit of `config.yaml`. An agent does each other step that a command can do, with a second agent that checks the result and at most 1 retry.
+- Replace `openspec/config.yaml` with the file of `templates/repository/openspec/config.yaml` of dan-petty/github-workflows. An agent writes the first line of context from `README.md` and runs each check that a command can do. A person keeps only the 7 steps of the template.
 - Both files are template-owned. A Copier update brings the same text later and finds no conflict.
-- In the section Release of `CONTRIBUTING.md`, give the reason that a person makes each new package public: no API of GitHub sets the visibility of a package, so the step needs the login of a person. Add an agent check of the result: an anonymous read of the tag list returns `200`, with at most 2 more checks, 1 hour apart, after a `403`.
+- In the section Release of `CONTRIBUTING.md`, give the reason that a person makes each new package public: no API of GitHub sets the visibility of a package, so the step needs the login of a person. Add an agent check of the result: an anonymous read of the tag list returns `200`, with at most 1 more check, 1 hour later, after a `403`.
 - In the spec `openspec-tooling`, drop "A person" as the runner in the two scenarios. The requirements keep their meaning.
 - The change fits one pull request.
 
