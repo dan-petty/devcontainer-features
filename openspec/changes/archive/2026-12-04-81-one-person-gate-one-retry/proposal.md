@@ -14,7 +14,7 @@ A review of the instruction rewrites found 4 defects that pull request #80 (#78)
 - Replace the person sentence of `AGENTS.md` with the sentence of `src/devops_cli/templates/AGENTS.md.j2` of dan-petty/devops-cli (#8322). A person keeps 7 steps. A second agent in a separate session reviews each agent step. The retry limit is 1.
 - Replace `openspec/config.yaml` with `templates/repository/openspec/config.yaml` of dan-petty/github-workflows at its default branch. The line `Product: <one line: ...>` stays a placeholder.
 - In the section Release of `CONTRIBUTING.md`, set the limit to 1 more check, 1 hour later, then stop.
-- In the archived change `78-agent-project-steps`, set the same limit and the same person list in its proposal, and update the verification of task 1.1.
+- Leave the archived change `78-agent-project-steps` as it is. An archive records the merged change. This change gives the correction.
 - Leave `.copier-answers.yml` as it is. Copier owns `_commit`, and the next `copier update` writes the same template text.
 - The change alters no behavior that a consumer observes, so it has no spec delta and sets `skip_specs: true`.
 - The change fits one pull request.
@@ -30,7 +30,7 @@ None. No spec changes.
 ## Feasibility
 
 - `diff templates/repository/openspec/config.yaml openspec/config.yaml` before the change showed the 2 differences above (checked on 2026-12-04 at main of dan-petty/github-workflows, release 0.8.13).
-- `git grep -n -E "2 (failed )?retries|at most 2|2 times|2 more"` after the change prints nothing.
+- `git grep -n -E "2 (failed )?retries|at most 2|2 times|2 more"` after the change prints nothing, with the archive of change 78 left out.
 
 ## Existing Tool Considered
 
