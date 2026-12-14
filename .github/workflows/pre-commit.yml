@@ -24,7 +24,7 @@ jobs:
     name: Pre-commit
     # The pin of a long tag can be longer than 120 characters.
     # yamllint disable-line rule:line-length
-    uses: dan-petty/github-workflows/.github/workflows/pre-commit.yml@6cd17e5fc9017a9ff7bbe18c362bb2b3d9868093 # v0.18.0
+    uses: dan-petty/github-workflows/.github/workflows/pre-commit.yml@9cd18e7759036178f1a73de4392891f8289a806f # v0.18.1
     permissions:
       contents: read # Check out the repository.
     with:
