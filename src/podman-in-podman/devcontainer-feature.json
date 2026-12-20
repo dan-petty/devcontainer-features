@@ -1,6 +1,6 @@
 {
     "id": "podman-in-podman",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "name": "Podman in Podman",
     "description": "Runs a Podman engine in the dev container. The remote user runs rootless Podman, and sudo runs rootful Podman.",
     "documentationURL": "https://github.com/dan-petty/devcontainer-features/tree/main/src/podman-in-podman",
@@ -27,7 +27,7 @@
         "dockerCompat": {
             "type": "boolean",
             "default": false,
-            "description": "Install podman-docker (a docker command that runs podman), start a rootful Podman API service at container start, and link /var/run/docker.sock to its socket (root:docker 0660). No Docker CLI is installed. When docker-in-docker, docker-outside-of-docker or a different docker command is present, the install skips this option."
+            "description": "Install podman-docker (a docker command that runs podman), start a rootful Podman API service at container start, and link /var/run/docker.sock to its socket (root:docker 0660). Short image names search docker.io. No Docker CLI is installed. When docker-in-docker, docker-outside-of-docker or a different docker command is present, the install skips this option."
         }
     },
     "privileged": true,
