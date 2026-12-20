@@ -27,9 +27,17 @@ two_services_run() { [ "$(running_services)" = 2 ]; }
 no_services() { ! podman ps -a --format '{{.Names}}' | grep '^pinp[-_]'; }
 not_in_rootful_store() { ! sudo podman image exists localhost/pinp-docker-build; }
 
+docker_io_search_registry() {
+    grep -qx 'unqualified-search-registries = \["docker.io"\]' \
+        /etc/containers/registries.conf.d/50-podman-in-podman.conf
+}
+resolves_short_name() { [ "$(podman info --format '{{index .Registries "search" 0}}')" = docker.io ]; }
+
 check "docker is from podman-docker" docker_from_podman_docker
 check "no Docker CLI package" no_docker_cli_package
 check "nodocker file" test -f /etc/containers/nodocker
+check "docker.io search registry drop-in" docker_io_search_registry
+check "short names search docker.io" resolves_short_name
 check "docker version names Podman Engine" names_podman_engine
 check "docker.sock links to the rootful socket" link_to_rootful_socket
 check "socket is root:docker 660" socket_mode

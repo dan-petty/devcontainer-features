@@ -18,7 +18,7 @@ Runs a Podman engine in the dev container. The remote user runs rootless Podman,
 | buildah | Install buildah from the distribution archive. | boolean | true |
 | skopeo | Install skopeo from the distribution archive. | boolean | true |
 | compose | Compose tool. podman-compose runs the podman command and needs no API service. It is the compose provider of 'podman compose' and, with dockerCompat, of 'docker compose'. | string | podman-compose |
-| dockerCompat | Install podman-docker (a docker command that runs podman), start a rootful Podman API service at container start, and link /var/run/docker.sock to its socket (root:docker 0660). No Docker CLI is installed. When docker-in-docker, docker-outside-of-docker or a different docker command is present, the install skips this option. | boolean | false |
+| dockerCompat | Install podman-docker (a docker command that runs podman), start a rootful Podman API service at container start, and link /var/run/docker.sock to its socket (root:docker 0660). Short image names search docker.io. No Docker CLI is installed. When docker-in-docker, docker-outside-of-docker or a different docker command is present, the install skips this option. | boolean | false |
 
 ## Use
 
@@ -60,7 +60,7 @@ The Feature sets `postStartCommand` to `/usr/local/share/podman-check.sh`. The D
 
 ## Docker compatibility
 
-The Feature installs no Docker CLI, no Docker engine and no BuildKit. `dockerCompat` installs the package `podman-docker` of the distribution. Its `docker` command runs `podman`. For the remote user, `docker` runs rootless Podman. `sudo docker` runs rootful Podman. `docker build` and `docker buildx build` run `podman build` (Buildah). The file `/etc/containers/nodocker` stops the message "Emulate Docker CLI using podman".
+The Feature installs no Docker CLI, no Docker engine and no BuildKit. `dockerCompat` installs the package `podman-docker` of the distribution. Its `docker` command runs `podman`. For the remote user, `docker` runs rootless Podman. `sudo docker` runs rootful Podman. `docker build` and `docker buildx build` run `podman build` (Buildah). The file `/etc/containers/nodocker` stops the message "Emulate Docker CLI using podman". The Feature also writes `/etc/containers/registries.conf.d/50-podman-in-podman.conf` with `unqualified-search-registries = ["docker.io"]`, so `docker run grafana/mcp-grafana` resolves a short image name against docker.io, as a Docker CLI does. The file is a drop-in: it does not change `/etc/containers/registries.conf`. Without `dockerCompat`, the Feature writes no such file.
 
 The Feature skips `dockerCompat` when `/usr/local/share/docker-init.sh` of `docker-in-docker` or `docker-outside-of-docker` exists, or when a `docker` command on the `PATH` does not come from `podman-docker`. Then it installs no package, starts no API service and makes no link, and it prints one line that ends with `dockerCompat is skipped`. The reason: `podman-docker` conflicts with `docker-cli`, `docker.io` and `docker-ce-cli`, and its install removes them. `compose=podman-compose` still works, because it uses the `podman` command.
 
