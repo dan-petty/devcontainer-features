@@ -49,6 +49,14 @@ docker_sock_link=false
 if [ "${DOCKERCOMPAT}" = "true" ] && ! podman_common_skip_docker_compat "${FEATURE_ID}"; then
     podman_common_install_podman_docker
     docker_sock_link=true
+    # A docker command resolves a short image name against docker.io. Podman has no
+    # unqualified-search-registries, so `docker run grafana/mcp-grafana` fails. The drop-in is
+    # a separate file, so the registries.conf of the user stays as it is.
+    mkdir -p /etc/containers/registries.conf.d
+    cat > "/etc/containers/registries.conf.d/50-${FEATURE_ID}.conf" << EOF
+# Written by the ${FEATURE_ID} Feature (dockerCompat).
+unqualified-search-registries = ["docker.io"]
+EOF
 fi
 
 # The socat proxy gives the client socket to the group docker, also without dockerCompat.
