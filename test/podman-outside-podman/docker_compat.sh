@@ -29,9 +29,15 @@ running_services() { podman ps --filter status=running --format '{{.Names}}' | g
 two_services_run() { [ "$(running_services)" = 2 ]; }
 no_services() { ! podman ps -a --format '{{.Names}}' | grep '^popp[-_]'; }
 
+docker_io_search_registry() {
+    grep -qx 'unqualified-search-registries = \["docker.io"\]' \
+        /etc/containers/registries.conf.d/50-podman-outside-podman.conf
+}
+
 check "docker is from podman-docker" docker_from_podman_docker
 check "no Docker CLI package" no_docker_cli_package
 check "nodocker file" test -f /etc/containers/nodocker
+check "docker.io search registry drop-in" docker_io_search_registry
 check "docker version shows a Podman server" server_is_podman
 check "docker info reports a remote engine" docker_info_is_remote
 check "docker.sock links to the client socket" link_to_client_socket

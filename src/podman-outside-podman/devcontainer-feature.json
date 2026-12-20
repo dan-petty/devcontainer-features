@@ -1,6 +1,6 @@
 {
     "id": "podman-outside-podman",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "name": "Podman outside of Podman",
     "description": "Gives the dev container a client for the Podman engine of the host, through the bind-mounted directory of the host's Podman API socket. No engine runs in the container.",
     "documentationURL": "https://github.com/dan-petty/devcontainer-features/tree/main/src/podman-outside-podman",
@@ -17,7 +17,7 @@
         "dockerCompat": {
             "type": "boolean",
             "default": false,
-            "description": "Install podman-docker (a docker command that runs podman, here as a client of the host engine) and link /var/run/docker.sock to the client socket /run/podman/podman.sock. No Docker CLI is installed. When docker-in-docker, docker-outside-of-docker or a different docker command is present, the install skips this option."
+            "description": "Install podman-docker (a docker command that runs podman, here as a client of the host engine) and link /var/run/docker.sock to the client socket /run/podman/podman.sock. Short image names search docker.io. No Docker CLI is installed. When docker-in-docker, docker-outside-of-docker or a different docker command is present, the install skips this option."
         }
     },
     "mounts": [
