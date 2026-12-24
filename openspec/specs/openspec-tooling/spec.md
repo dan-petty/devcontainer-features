@@ -10,8 +10,8 @@ Defines how the repository pins the OpenSpec command line tool in its npm manife
 The root `package.json` MUST list `@fission-ai/openspec` in devDependencies at an exact version.
 
 #### Scenario: The check finds the pin
-- **WHEN** `uv run devops openspec check` runs at the root of the branch.
-- **THEN** The command exits 0 and prints no finding that asks to add `@fission-ai/openspec` to the devDependencies.
+- **WHEN** `npm pkg get "devDependencies.@fission-ai/openspec"` runs at the root of the branch.
+- **THEN** The command prints one full version, such as `1.2.3`, with no range operator such as `^` or `~`.
 
 ### Requirement: Lockfile in sync
 The root `package-lock.json` MUST hold the resolved entry of `@fission-ai/openspec`, so the lockfile agrees with `package.json`.

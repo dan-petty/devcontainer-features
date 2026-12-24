@@ -38,7 +38,7 @@ Open the repository in its dev container, or install Node.js and Docker. The dev
 npm ci
 ```
 
-The install also gives `devops openspec check` the OpenSpec CLI at the version that `package-lock.json` pins.
+The install also gives `devops openspec` the OpenSpec CLI at the version that `package-lock.json` pins.
 
 ## Test
 
