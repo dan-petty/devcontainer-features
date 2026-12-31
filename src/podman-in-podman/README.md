@@ -52,20 +52,22 @@ The entrypoint `/usr/local/share/podman-init.sh` runs at each start. When the co
 3. Makes `/run/user/<uid>` for the remote user.
 4. Writes the ranges of the remote user in `/etc/subuid` and `/etc/subgid` again when they are not in the ID map of the container. Each range stays inside one line of the ID map, because the kernel refuses a range across two lines. Under rootless Podman with `--userns=keep-id` and a remote user with uid 1000, the ranges are `1:999` and `1001:64535`.
 5. With `dockerCompat`, starts the rootful Podman API service `podman system service --time=0 unix:///run/podman/podman.sock` when it does not run. Before the start, it removes the old socket and the old PID file. It sets the new socket to `root:docker` with mode `0660` and links `/var/run/docker.sock` to it.
-6. Starts one `podman-healthcheckd` daemon for the rootful store as root and, when the remote user is not root, one for the rootless store of the remote user. A daemon starts only when its PID file does not name a live `podman-healthcheckd` process.
+6. Starts one `podman-healthcheckd` daemon for the rootful store as root and, when the remote user is not root, one for the rootless store of the remote user. A daemon starts only when its PID file does not name a live `podman-healthcheckd` process of its user.
 7. Writes the start time of PID 1 (field 22 of `/proc/1/stat`) to the file `/run/podman-in-podman/ready` at the end. This value is new at each start of the container.
 
 All runtime files are in `/run/podman-in-podman/`: `ready`, the PID file `podman-service.pid`, the log of the API service `podman-service.log`, the PID files `healthcheck-root.pid` and `healthcheck-<user>.pid` and the logs `healthcheck-root.log` and `healthcheck-<user>.log` of the health-check daemons. Under Docker, `/run` is not a tmpfs, so the files stay after a stop and a start of the container. The service and each daemon run only when the PID file names a live process whose command line is `podman system service` or `podman-healthcheckd`. After a restart, the old PID can belong to a different process.
+
+The Feature sets `postStartCommand` to `/usr/local/share/podman-check.sh`. The Dev Containers CLI does not wait for the entrypoint, so the script waits up to 60 seconds until the `ready` file holds the start time of the current PID 1. It does not accept the `ready` file of an earlier start. It runs as the remote user and runs `podman info`. With `dockerCompat`, it also runs `podman --url unix:///var/run/docker.sock info`. It prints one line that starts with `podman-in-podman:`. When a check fails, it prints a line that starts with `(!) podman-in-podman:` and names the log, and it exits 1. The Dev Containers CLI then does not run the later `postStartCommand` and `postAttachCommand` of the user.
 
 ## Health checks
 
 Podman schedules the health check of a container with a systemd timer. The dev container has no systemd, so no timer exists, and Podman shows no error. Without a scheduler, `docker compose up` with a service that depends on `condition: service_healthy` and `docker compose up --wait` hang until their timeout, and a health-checked container stays `starting`. The `podman-compose` of Debian trixie and Ubuntu noble has no option `--wait`, and the one of Ubuntu noble does not wait for `condition: service_healthy`.
 
-The Feature installs `podman-healthcheckd` and starts one daemon for each Podman store at each container start. The daemon runs `podman healthcheck run` on the interval of each health check. A manual `podman healthcheck run` still runs one check at once.
+The Feature installs `podman-healthcheckd` and starts one daemon for each Podman store at each container start. The daemon runs `podman healthcheck run` on the interval of each health check. It runs the first check after the `start_period` of the container. A manual `podman healthcheck run` still runs one check at once.
+
+The daemon comes from the latest release of [podman-healthcheckd](https://github.com/franzos/podman-healthcheckd) on GitHub, which has a binary for x86_64 only. The build checks its SHA-256. On another architecture, or when the glibc of the image is too old for the binary, such as on Debian 12, the build prints a warning, installs no daemon and goes on. Podman then works, but it runs no health check on its interval.
 
 No supervisor restarts a daemon after a crash. The next start of the container starts it again, and the entrypoint starts no second daemon while one runs.
-
-The Feature sets `postStartCommand` to `/usr/local/share/podman-check.sh`. The Dev Containers CLI does not wait for the entrypoint, so the script waits up to 60 seconds until the `ready` file holds the start time of the current PID 1. It does not accept the `ready` file of an earlier start. It runs as the remote user and runs `podman info`. With `dockerCompat`, it also runs `podman --url unix:///var/run/docker.sock info`. It prints one line that starts with `podman-in-podman:`. When a check fails, it prints a line that starts with `(!) podman-in-podman:` and names the log, and it exits 1. The Dev Containers CLI then does not run the later `postStartCommand` and `postAttachCommand` of the user.
 
 ## Docker compatibility
 
@@ -107,7 +109,7 @@ When the ID map of the container changes, for example when you start it under Do
 
 ## OS support
 
-The Feature supports Debian and Ubuntu images. It installs Podman and its tools from the archive of the distribution, with no version pins. The versions change with the base image. The tests run on `debian:sid`, `debian:trixie` and `ubuntu:noble`, on linux/amd64 only.
+The Feature supports Debian and Ubuntu images. It installs Podman and its tools from the archive of the distribution, with no version pins. Only the [health-check daemon](#health-checks) comes from GitHub. The versions change with the base image. The tests run on `debian:sid`, `debian:trixie` and `ubuntu:noble`, on linux/amd64 only.
 
 
 ---

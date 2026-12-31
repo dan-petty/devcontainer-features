@@ -162,7 +162,7 @@ fi
 # systemd. Start one podman-healthcheckd daemon for each Podman store. The daemon runs
 # podman from its own environment, so the rootful daemon runs as root and the rootless
 # daemon runs as the remote user.
-healthcheck_runs() { # PID FILE
+healthcheck_runs() { # PID_FILE UID
     [ -f "$1" ] || return 1
     pid=$(cat "$1")
     case "$pid" in
@@ -170,34 +170,39 @@ healthcheck_runs() { # PID FILE
     esac
     cmdline=$(tr '\0' ' ' 2> /dev/null < "/proc/$pid/cmdline") || return 1
     case "$cmdline" in
-        "podman-healthcheckd "*) return 0 ;;
+        "podman-healthcheckd "*) ;;
+        *) return 1 ;;
     esac
-    return 1
+    # After a restart, the PID in the file of one daemon can belong to the other daemon.
+    [ "$(stat -c %u "/proc/$pid" 2> /dev/null)" = "$2" ]
 }
-start_healthcheck() { # NAME [USER]
+start_healthcheck() { # USER UID
     pid_file=$RUN_DIR/healthcheck-$1.pid
     log=$RUN_DIR/healthcheck-$1.log
-    if healthcheck_runs "$pid_file"; then
+    if healthcheck_runs "$pid_file" "$2"; then
         return 0
     fi
     rm -f "$pid_file"
-    if [ -z "$2" ]; then
-        # shellcheck disable=SC2016 # sh -c expands $$ and $1.
-        setsid -f sh -c 'echo $$ > "$1" && exec podman-healthcheckd' sh "$pid_file" \
-            < /dev/null > "$log" 2>&1
+    # The working folder of the entrypoint can be a folder that the user cannot enter, and each
+    # podman command of the daemon then fails. So the daemon runs in /.
+    # shellcheck disable=SC2016 # sh -c expands $$ and $1.
+    run='cd / && echo $$ > "$1" && exec podman-healthcheckd'
+    if [ "$2" -eq 0 ]; then
+        setsid -f sh -c "$run" sh "$pid_file" < /dev/null > "$log" 2>&1
     else
-        # The user cannot make a file in RUN_DIR, which root owns. The shell below writes the
-        # PID as the user, so root makes the file for the user first.
-        install -o "$2" -m 0644 /dev/null "$pid_file"
-        # shellcheck disable=SC2016 # sh -c expands $$ and $1.
-        setsid -f runuser -u "$2" -- env HOME="$home" XDG_RUNTIME_DIR="$run_dir" \
-            sh -c 'echo $$ > "$1" && exec podman-healthcheckd' sh "$pid_file" \
-            < /dev/null > "$log" 2>&1
+        # The user cannot make a file in RUN_DIR, which root owns. The shell writes the PID as
+        # the user, so root makes the file for the user first.
+        install -o "$1" -m 0644 /dev/null "$pid_file"
+        setsid -f runuser -u "$1" -- env HOME="$home" XDG_RUNTIME_DIR="$run_dir" \
+            sh -c "$run" sh "$pid_file" < /dev/null > "$log" 2>&1
     fi
 }
-start_healthcheck root
-if [ "$user" != "root" ]; then
-    start_healthcheck "$user" "$user"
+# install.sh installs no daemon on an image that cannot run it.
+if command -v podman-healthcheckd > /dev/null; then
+    start_healthcheck root 0
+    if [ "$user" != "root" ]; then
+        start_healthcheck "$user" "$uid"
+    fi
 fi
 
 # The start time of PID 1 is field 22 of /proc/1/stat. Field 2 can hold spaces, so the

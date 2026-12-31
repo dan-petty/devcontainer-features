@@ -24,7 +24,7 @@ None.
 ## Impact
 
 - A dev container built with `podman-in-podman` runs one `podman-healthcheckd` per Podman store; health checks of rootless and rootful containers run at their configured interval without `podman healthcheck run`.
-- The image build downloads the upstream release tarball and its checksum from GitHub Releases, and installs `curl` from the Debian archive. The binary supports x86_64 only, which is the only architecture that the repository tests.
+- The image build downloads the upstream release tarball and its checksum from GitHub Releases, and installs `curl` from the Debian archive. The binary supports x86_64 only, which is the only architecture that the repository tests. An image that cannot run it gets a warning and no daemon.
 - The no-systemd limit stays: no supervisor restarts a daemon that crashes until the next container start.
 - `scripts/podman-common.sh` stays untouched, so the two copies remain equal for the `cmp` of `lint.yaml`.
 

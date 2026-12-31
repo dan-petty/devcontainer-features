@@ -45,6 +45,20 @@ check "second run with sudo" sudo /usr/local/share/podman-init.sh true
 sleep 1
 check "no duplicate daemon" same_counts
 
+# After a restart of the container, the PID file of the user can hold the PID of the root daemon.
+# The entrypoint can also start in a folder that the user cannot enter.
+pid_file=/run/podman-in-podman/healthcheck-$(id -un).pid
+restart_with_the_pid_of_the_other_daemon() {
+    kill "$(cat "$pid_file")"
+    until [ "$(daemon_count "$(id -u)")" = 0 ]; do sleep 0.25; done
+    sudo cp /run/podman-in-podman/healthcheck-root.pid "$pid_file"
+    sudo sh -c 'cd /root && /usr/local/share/podman-init.sh true'
+    wait_for_daemons
+}
+daemon_runs_in_root_folder() { [ "$(readlink "/proc/$(cat "$pid_file")/cwd")" = / ]; }
+check "a stale PID does not stop the daemon" restart_with_the_pid_of_the_other_daemon
+check "daemon runs in /" daemon_runs_in_root_folder
+
 # The directory name is the compose project name.
 project="$(mktemp -d)/pinp"
 mkdir "$project"

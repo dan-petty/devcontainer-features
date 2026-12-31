@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Installs Podman and its tools from the distribution archive, the configuration that
+# Installs Podman and its tools from the distribution archive, the health-check daemon from its
+# GitHub release, the configuration that
 # nests Podman in a container, the entrypoint /usr/local/share/podman-init.sh and the
 # start check /usr/local/share/podman-check.sh. Runs as root when the dev container image
 # is built.
@@ -130,23 +131,31 @@ EOF
 
 # Podman schedules a container health check with a systemd timer. The container has no
 # systemd, so the entrypoint starts podman-healthcheckd for each Podman store. Upstream
-# publishes the binary for x86_64 only, and the release URL holds no version pin.
-case "$(dpkg --print-architecture)" in
-    amd64) ;;
-    *)
-        echo "(!) ${FEATURE_ID}: podman-healthcheckd has no binary for $(dpkg --print-architecture)." >&2
-        exit 1
-        ;;
-esac
-healthcheck_url=https://github.com/franzos/podman-healthcheckd/releases/latest/download/podman-healthcheckd-x86_64-unknown-linux-gnu.tar.gz
-healthcheck_file=podman-healthcheckd-x86_64-unknown-linux-gnu.tar.gz
-healthcheck_dir=$(mktemp -d)
-curl -fsSL -o "${healthcheck_dir}/${healthcheck_file}" "${healthcheck_url}"
-curl -fsSL -o "${healthcheck_dir}/${healthcheck_file}.sha256" "${healthcheck_url}.sha256"
-(cd "${healthcheck_dir}" && sha256sum -c "${healthcheck_file}.sha256")
-tar -xzf "${healthcheck_dir}/${healthcheck_file}" -C "${healthcheck_dir}" podman-healthcheckd
-install -m 0755 "${healthcheck_dir}/podman-healthcheckd" /usr/local/bin/podman-healthcheckd
-rm -rf "${healthcheck_dir}"
+# publishes the binary for x86_64 only, and the release URL holds no version pin. Podman works
+# without the daemon, so an image that cannot run the binary gets a warning and no daemon.
+no_healthcheckd() { # REASON
+    echo "(!) ${FEATURE_ID}: podman-healthcheckd is not installed: $1. Podman runs no health check on its interval." >&2
+}
+architecture=$(dpkg --print-architecture)
+if [ "${architecture}" != amd64 ]; then
+    no_healthcheckd "upstream has no binary for ${architecture}"
+else
+    healthcheck_url=https://github.com/franzos/podman-healthcheckd/releases/latest/download/podman-healthcheckd-x86_64-unknown-linux-gnu.tar.gz
+    healthcheck_file=podman-healthcheckd-x86_64-unknown-linux-gnu.tar.gz
+    healthcheck_dir=$(mktemp -d)
+    curl -fsSL -o "${healthcheck_dir}/${healthcheck_file}" "${healthcheck_url}"
+    curl -fsSL -o "${healthcheck_dir}/${healthcheck_file}.sha256" "${healthcheck_url}.sha256"
+    (cd "${healthcheck_dir}" && sha256sum -c "${healthcheck_file}.sha256")
+    tar -xzf "${healthcheck_dir}/${healthcheck_file}" -C "${healthcheck_dir}" podman-healthcheckd
+    # On an older distribution, ldd names the version of glibc that the image does not have.
+    missing=$(ldd "${healthcheck_dir}/podman-healthcheckd" 2>&1 | grep 'not found' || true)
+    if [ -n "${missing}" ]; then
+        no_healthcheckd "${missing}"
+    else
+        install -m 0755 "${healthcheck_dir}/podman-healthcheckd" /usr/local/bin/podman-healthcheckd
+    fi
+    rm -rf "${healthcheck_dir}"
+fi
 
 podman_common_apt_clean
 
