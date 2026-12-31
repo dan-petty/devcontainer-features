@@ -37,7 +37,7 @@ All runtime files are in `/run/podman-in-podman/`: `ready`, the PID file `podman
 
 ## Health checks
 
-Podman schedules the health check of a container with a systemd timer. The dev container has no systemd, so no timer exists, and Podman shows no error. Without a scheduler, `docker compose up` with a service that depends on `condition: service_healthy` and `docker compose up --wait` hang until their timeout, and a health-checked container stays `starting`.
+Podman schedules the health check of a container with a systemd timer. The dev container has no systemd, so no timer exists, and Podman shows no error. Without a scheduler, `docker compose up` with a service that depends on `condition: service_healthy` and `docker compose up --wait` hang until their timeout, and a health-checked container stays `starting`. The `podman-compose` of Debian trixie and Ubuntu noble has no option `--wait`, and the one of Ubuntu noble does not wait for `condition: service_healthy`.
 
 The Feature installs `podman-healthcheckd` and starts one daemon for each Podman store at each container start. The daemon runs `podman healthcheck run` on the interval of each health check. A manual `podman healthcheck run` still runs one check at once.
 

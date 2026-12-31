@@ -25,8 +25,8 @@ The `podman-in-podman` Feature SHALL install the `podman-healthcheckd` binary at
 - **THEN** the checks still find one `podman-healthcheckd` process owned by root and one owned by `vscode`.
 
 ### Requirement: Dependent compose service starts after health check
-With `dockerCompat` true and `compose=podman-compose`, a compose service with a 2 s health check SHALL become healthy without a manual `podman healthcheck run`, so a service that depends on it with `condition: service_healthy` starts and `docker compose up --wait` exits 0.
+With `dockerCompat` true and `compose=podman-compose`, a compose service with a 2 s health check SHALL become healthy without a manual `podman healthcheck run`, so a service that depends on it with `condition: service_healthy` starts. `docker compose up --wait` SHALL exit 0 where `podman-compose` has the option `--wait`.
 
 #### Scenario: Compose up wait exits and starts the dependent service
-- **WHEN** the scenario `healthcheck` runs `timeout 60 docker compose up -d --wait` in a project where service `b` depends on service `a` with `condition: service_healthy` and `a` has a 2 s health check
-- **THEN** the command exits 0, and `podman ps` shows `a` as healthy and `b` as running.
+- **WHEN** the scenario `healthcheck` runs `timeout 60 docker compose up -d`, with `--wait` where `podman-compose` has the option, in a project where service `b` depends on service `a` with `condition: service_healthy` and `a` has a 2 s health check
+- **THEN** the command exits 0, and `podman ps` shows `a` as healthy and `b` as running in 30 seconds.

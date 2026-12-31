@@ -1,7 +1,7 @@
 #!/bin/bash
 # dockerCompat as vscode. The health-check daemon is on PATH and runs once for each
 # Podman store. A second entrypoint run starts no duplicate. A compose service with a 2 s
-# health check becomes healthy, so a service that depends on it starts and up --wait exits.
+# health check becomes healthy, so a service that depends on it starts and up exits.
 set -e
 
 # shellcheck source=/dev/null
@@ -69,12 +69,31 @@ services:
 COMPOSE
 cd "$project"
 
-check "compose wait starts the dependent service" timeout 60 docker compose up -d --wait
+# podman-compose of debian:trixie and ubuntu:noble has no option --wait. The one of ubuntu:noble
+# also starts b before a is healthy. So the test gives --wait only to a podman-compose that has
+# it, and the checks below look at the containers.
+up=(docker compose up -d)
+if podman-compose up --help | grep -q -- '--wait'; then
+    up+=(--wait)
+fi
+echo "command: ${up[*]}"
+check "compose starts the dependent service" timeout 60 "${up[@]}"
 
 services() { podman ps -a --format '{{.Names}} {{.Status}}'; }
-a_is_healthy() { services | grep -E '^pinp[-_]a([-_]| ).*healthy'; }
+in_30_seconds() { # COMMAND
+    local tries=0
+    until "$@"; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 30 ]; then
+            services
+            return 1
+        fi
+        sleep 1
+    done
+}
+a_is_healthy() { services | grep -E '^pinp[-_]a([-_]| ).*\(healthy\)'; }
 b_is_running() { services | grep -E '^pinp[-_]b([-_]| ).*(Up|running)'; }
-check "a is healthy" a_is_healthy
-check "b runs" b_is_running
+check "a is healthy" in_30_seconds a_is_healthy
+check "b runs" in_30_seconds b_is_running
 
 reportResults
