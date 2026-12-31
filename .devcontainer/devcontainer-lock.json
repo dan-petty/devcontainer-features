@@ -1,0 +1,9 @@
+{
+  "features": {
+    "ghcr.io/dan-petty/devcontainer-features/podman-in-podman:1.1.0": {
+      "version": "1.1.0",
+      "resolved": "ghcr.io/dan-petty/devcontainer-features/podman-in-podman@sha256:d79c412ffb877e5892b4bbe72907aeb90c9387566e51252eec25921069caa42b",
+      "integrity": "sha256:d79c412ffb877e5892b4bbe72907aeb90c9387566e51252eec25921069caa42b"
+    }
+  }
+}
