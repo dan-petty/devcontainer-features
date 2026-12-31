@@ -1,0 +1,80 @@
+#!/bin/bash
+# dockerCompat as vscode. The health-check daemon is on PATH and runs once for each
+# Podman store. A second entrypoint run starts no duplicate. A compose service with a 2 s
+# health check becomes healthy, so a service that depends on it starts and up --wait exits.
+set -e
+
+# shellcheck source=/dev/null
+source dev-container-features-test-lib
+
+check "podman-check" /usr/local/share/podman-check.sh
+
+daemon_count() { # UID
+    local uid="$1" dir cmdline count=0
+    for dir in /proc/[0-9]*; do
+        if [ "$(stat -c %u "$dir" 2> /dev/null)" != "$uid" ]; then
+            continue
+        fi
+        cmdline=$(tr '\0' ' ' 2> /dev/null < "$dir/cmdline") || continue
+        case "$cmdline" in
+            "podman-healthcheckd "*) count=$((count + 1)) ;;
+        esac
+    done
+    echo "$count"
+}
+wait_for_daemons() {
+    local tries=0
+    until [ "$(daemon_count 0)" = 1 ] && [ "$(daemon_count "$(id -u)")" = 1 ]; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 40 ]; then
+            return 1
+        fi
+        sleep 0.25
+    done
+}
+one_daemon_for() { [ "$(daemon_count "$1")" = 1 ]; }
+same_counts() {
+    [ "$(daemon_count 0)" = 1 ] && [ "$(daemon_count "$(id -u)")" = 1 ]
+}
+
+check "daemon on PATH" command -v podman-healthcheckd
+wait_for_daemons || echo "daemons did not start"
+check "daemon runs for root" one_daemon_for 0
+check "daemon runs for the remote user" one_daemon_for "$(id -u)"
+check "second run with sudo" sudo /usr/local/share/podman-init.sh true
+sleep 1
+check "no duplicate daemon" same_counts
+
+# The directory name is the compose project name.
+project="$(mktemp -d)/pinp"
+mkdir "$project"
+cat > "$project/compose.yaml" << 'COMPOSE'
+services:
+  a:
+    image: quay.io/libpod/alpine:latest
+    init: true
+    command: sleep 600
+    healthcheck:
+      test: ["CMD", "true"]
+      interval: 2s
+      timeout: 1s
+      retries: 3
+  b:
+    image: quay.io/libpod/alpine:latest
+    init: true
+    command: sleep 600
+    depends_on:
+      a:
+        condition: service_healthy
+COMPOSE
+cd "$project"
+
+check "compose wait starts the dependent service" timeout 60 docker compose up -d --wait
+
+services() { podman ps -a --format '{{.Names}} {{.Status}}'; }
+a_is_healthy() { services | grep -E '^pinp[-_]a([-_]| ).*healthy'; }
+b_is_running() { services | grep -E '^pinp[-_]b([-_]| ).*(Up|running)'; }
+check "a is healthy" a_is_healthy
+check "b runs" b_is_running
+
+reportResults

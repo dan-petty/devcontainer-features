@@ -43,7 +43,7 @@ podman_common_make_share_dir "${FEATURE_ID}"
 packages=(
     podman crun conmon netavark aardvark-dns nftables iptables passt slirp4netns uidmap
     catatonit containers-storage golang-github-containers-common fuse-overlayfs
-    ca-certificates
+    ca-certificates curl
 )
 if [ "${BUILDAH}" = "true" ]; then
     packages+=(buildah)
@@ -127,6 +127,26 @@ cat > "${SHARE_DIR}/config" << EOF
 PODMAN_USER=${USERNAME}
 DOCKER_SOCK_LINK=${docker_sock_link}
 EOF
+
+# Podman schedules a container health check with a systemd timer. The container has no
+# systemd, so the entrypoint starts podman-healthcheckd for each Podman store. Upstream
+# publishes the binary for x86_64 only, and the release URL holds no version pin.
+case "$(dpkg --print-architecture)" in
+    amd64) ;;
+    *)
+        echo "(!) ${FEATURE_ID}: podman-healthcheckd has no binary for $(dpkg --print-architecture)." >&2
+        exit 1
+        ;;
+esac
+healthcheck_url=https://github.com/franzos/podman-healthcheckd/releases/latest/download/podman-healthcheckd-x86_64-unknown-linux-gnu.tar.gz
+healthcheck_file=podman-healthcheckd-x86_64-unknown-linux-gnu.tar.gz
+healthcheck_dir=$(mktemp -d)
+curl -fsSL -o "${healthcheck_dir}/${healthcheck_file}" "${healthcheck_url}"
+curl -fsSL -o "${healthcheck_dir}/${healthcheck_file}.sha256" "${healthcheck_url}.sha256"
+(cd "${healthcheck_dir}" && sha256sum -c "${healthcheck_file}.sha256")
+tar -xzf "${healthcheck_dir}/${healthcheck_file}" -C "${healthcheck_dir}" podman-healthcheckd
+install -m 0755 "${healthcheck_dir}/podman-healthcheckd" /usr/local/bin/podman-healthcheckd
+rm -rf "${healthcheck_dir}"
 
 podman_common_apt_clean
 

@@ -158,6 +158,45 @@ if [ "${DOCKER_SOCK_LINK:-false}" = "true" ]; then
     ln -sfn "$SOCK" /var/run/docker.sock
 fi
 
+# g. Podman starts each health check with a systemd timer, and the container has no
+# systemd. Start one podman-healthcheckd daemon for each Podman store. The daemon runs
+# podman from its own environment, so the rootful daemon runs as root and the rootless
+# daemon runs as the remote user.
+healthcheck_runs() { # PID FILE
+    [ -f "$1" ] || return 1
+    pid=$(cat "$1")
+    case "$pid" in
+        '' | *[!0-9]*) return 1 ;;
+    esac
+    cmdline=$(tr '\0' ' ' 2> /dev/null < "/proc/$pid/cmdline") || return 1
+    case "$cmdline" in
+        "podman-healthcheckd "*) return 0 ;;
+    esac
+    return 1
+}
+start_healthcheck() { # NAME [USER]
+    pid_file=$RUN_DIR/healthcheck-$1.pid
+    log=$RUN_DIR/healthcheck-$1.log
+    if healthcheck_runs "$pid_file"; then
+        return 0
+    fi
+    rm -f "$pid_file"
+    if [ -z "$2" ]; then
+        # shellcheck disable=SC2016 # sh -c expands $$ and $1.
+        setsid -f sh -c 'echo $$ > "$1" && exec podman-healthcheckd' sh "$pid_file" \
+            < /dev/null > "$log" 2>&1
+    else
+        # shellcheck disable=SC2016 # sh -c expands $$ and $1.
+        setsid -f runuser -u "$2" -- env HOME="$home" XDG_RUNTIME_DIR="$run_dir" \
+            sh -c 'echo $$ > "$1" && exec podman-healthcheckd' sh "$pid_file" \
+            < /dev/null > "$log" 2>&1
+    fi
+}
+start_healthcheck root
+if [ "$user" != "root" ]; then
+    start_healthcheck "$user" "$user"
+fi
+
 # The start time of PID 1 is field 22 of /proc/1/stat. Field 2 can hold spaces, so the
 # fields count from its ")". podman-check.sh reads the same value.
 sed 's/.*) //' /proc/1/stat | cut -d' ' -f20 > "$READY"
