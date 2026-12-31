@@ -186,6 +186,9 @@ start_healthcheck() { # NAME [USER]
         setsid -f sh -c 'echo $$ > "$1" && exec podman-healthcheckd' sh "$pid_file" \
             < /dev/null > "$log" 2>&1
     else
+        # The user cannot make a file in RUN_DIR, which root owns. The shell below writes the
+        # PID as the user, so root makes the file for the user first.
+        install -o "$2" -m 0644 /dev/null "$pid_file"
         # shellcheck disable=SC2016 # sh -c expands $$ and $1.
         setsid -f runuser -u "$2" -- env HOME="$home" XDG_RUNTIME_DIR="$run_dir" \
             sh -c 'echo $$ > "$1" && exec podman-healthcheckd' sh "$pid_file" \
