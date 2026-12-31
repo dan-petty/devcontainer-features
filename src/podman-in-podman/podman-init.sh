@@ -17,6 +17,8 @@ READY=$RUN_DIR/ready
 PID_FILE=$RUN_DIR/podman-service.pid
 LOG=$RUN_DIR/podman-service.log
 SOCK=/run/podman/podman.sock
+# The full path, because the PATH that sudo gives on Debian sid does not hold /usr/local/bin.
+HEALTHCHECKD=/usr/local/bin/podman-healthcheckd
 
 finish() {
     if [ "$#" -gt 0 ]; then
@@ -170,7 +172,7 @@ healthcheck_runs() { # PID_FILE UID
     esac
     cmdline=$(tr '\0' ' ' 2> /dev/null < "/proc/$pid/cmdline") || return 1
     case "$cmdline" in
-        "podman-healthcheckd "*) ;;
+        "$HEALTHCHECKD "*) ;;
         *) return 1 ;;
     esac
     # After a restart, the PID in the file of one daemon can belong to the other daemon.
@@ -185,20 +187,20 @@ start_healthcheck() { # USER UID
     rm -f "$pid_file"
     # The working folder of the entrypoint can be a folder that the user cannot enter, and each
     # podman command of the daemon then fails. So the daemon runs in /.
-    # shellcheck disable=SC2016 # sh -c expands $$ and $1.
-    run='cd / && echo $$ > "$1" && exec podman-healthcheckd'
+    # shellcheck disable=SC2016 # sh -c expands $$, $1 and $2.
+    run='cd / && echo $$ > "$1" && exec "$2"'
     if [ "$2" -eq 0 ]; then
-        setsid -f sh -c "$run" sh "$pid_file" < /dev/null > "$log" 2>&1
+        setsid -f sh -c "$run" sh "$pid_file" "$HEALTHCHECKD" < /dev/null > "$log" 2>&1
     else
         # The user cannot make a file in RUN_DIR, which root owns. The shell writes the PID as
         # the user, so root makes the file for the user first.
         install -o "$1" -m 0644 /dev/null "$pid_file"
         setsid -f runuser -u "$1" -- env HOME="$home" XDG_RUNTIME_DIR="$run_dir" \
-            sh -c "$run" sh "$pid_file" < /dev/null > "$log" 2>&1
+            sh -c "$run" sh "$pid_file" "$HEALTHCHECKD" < /dev/null > "$log" 2>&1
     fi
 }
 # install.sh installs no daemon on an image that cannot run it.
-if command -v podman-healthcheckd > /dev/null; then
+if [ -x "$HEALTHCHECKD" ]; then
     start_healthcheck root 0
     if [ "$user" != "root" ]; then
         start_healthcheck "$user" "$uid"

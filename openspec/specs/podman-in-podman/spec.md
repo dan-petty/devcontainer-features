@@ -18,7 +18,7 @@ The `podman-in-podman` Feature SHALL install the `podman-healthcheckd` binary at
 - **THEN** it prints a line with `podman-healthcheckd is not installed` and completes, and `command -v podman-healthcheckd` finds no command.
 
 ### Requirement: Start one health-check daemon per Podman store
-`podman-init.sh` SHALL start one detached `podman-healthcheckd` process for the rootful Podman store as root and, when the remote user is not root, one for the remote user's rootless store, at each container start. A later run of the entrypoint SHALL NOT start another daemon while the existing one runs.
+`podman-init.sh` SHALL start one detached `podman-healthcheckd` process for the rootful Podman store as root and, when the remote user is not root, one for the remote user's rootless store, at each container start, also when `sudo` gives a `PATH` without `/usr/local/bin`. A later run of the entrypoint SHALL NOT start another daemon while the existing one runs.
 
 #### Scenario: Daemons run for both stores after container start
 - **WHEN** the scenario `healthcheck` starts a dev container with the Feature and remote user `vscode` and `/usr/local/share/podman-check.sh` succeeds

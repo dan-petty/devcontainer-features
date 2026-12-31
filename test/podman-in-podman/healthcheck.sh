@@ -17,7 +17,7 @@ daemon_count() { # UID
         fi
         cmdline=$(tr '\0' ' ' 2> /dev/null < "$dir/cmdline") || continue
         case "$cmdline" in
-            "podman-healthcheckd "*) count=$((count + 1)) ;;
+            "/usr/local/bin/podman-healthcheckd "*) count=$((count + 1)) ;;
         esac
     done
     echo "$count"
@@ -46,17 +46,25 @@ sleep 1
 check "no duplicate daemon" same_counts
 
 # After a restart of the container, the PID file of the user can hold the PID of the root daemon.
-# The entrypoint can also start in a folder that the user cannot enter.
+# The entrypoint can also start in a folder that the user cannot enter, and through sudo, which
+# gives a PATH with no /usr/local/bin on Debian sid.
 pid_file=/run/podman-in-podman/healthcheck-$(id -un).pid
 restart_with_the_pid_of_the_other_daemon() {
+    local tries=0
     kill "$(cat "$pid_file")"
-    until [ "$(daemon_count "$(id -u)")" = 0 ]; do sleep 0.25; done
+    until [ "$(daemon_count "$(id -u)")" = 0 ]; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 40 ]; then
+            return 1
+        fi
+        sleep 0.25
+    done
     sudo cp /run/podman-in-podman/healthcheck-root.pid "$pid_file"
     sudo sh -c 'cd /root && /usr/local/share/podman-init.sh true'
     wait_for_daemons
 }
 daemon_runs_in_root_folder() { [ "$(readlink "/proc/$(cat "$pid_file")/cwd")" = / ]; }
-check "a stale PID does not stop the daemon" restart_with_the_pid_of_the_other_daemon
+check "a stale PID and the PATH of sudo do not stop the daemon" restart_with_the_pid_of_the_other_daemon
 check "daemon runs in /" daemon_runs_in_root_folder
 
 # The directory name is the compose project name.
