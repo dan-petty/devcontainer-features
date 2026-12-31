@@ -17,6 +17,8 @@ READY=$RUN_DIR/ready
 PID_FILE=$RUN_DIR/podman-service.pid
 LOG=$RUN_DIR/podman-service.log
 SOCK=/run/podman/podman.sock
+# The full path, because the PATH that sudo gives on Debian sid does not hold /usr/local/bin.
+HEALTHCHECKD=/usr/local/bin/podman-healthcheckd
 
 finish() {
     if [ "$#" -gt 0 ]; then
@@ -156,6 +158,53 @@ if [ "${DOCKER_SOCK_LINK:-false}" = "true" ]; then
     # The tmpfiles.d rule of podman-docker names the same link, but the image has no
     # systemd-tmpfiles.
     ln -sfn "$SOCK" /var/run/docker.sock
+fi
+
+# g. Podman starts each health check with a systemd timer, and the container has no
+# systemd. Start one podman-healthcheckd daemon for each Podman store. The daemon runs
+# podman from its own environment, so the rootful daemon runs as root and the rootless
+# daemon runs as the remote user.
+healthcheck_runs() { # PID_FILE UID
+    [ -f "$1" ] || return 1
+    pid=$(cat "$1")
+    case "$pid" in
+        '' | *[!0-9]*) return 1 ;;
+    esac
+    cmdline=$(tr '\0' ' ' 2> /dev/null < "/proc/$pid/cmdline") || return 1
+    case "$cmdline" in
+        "$HEALTHCHECKD "*) ;;
+        *) return 1 ;;
+    esac
+    # After a restart, the PID in the file of one daemon can belong to the other daemon.
+    [ "$(stat -c %u "/proc/$pid" 2> /dev/null)" = "$2" ]
+}
+start_healthcheck() { # USER UID
+    pid_file=$RUN_DIR/healthcheck-$1.pid
+    log=$RUN_DIR/healthcheck-$1.log
+    if healthcheck_runs "$pid_file" "$2"; then
+        return 0
+    fi
+    rm -f "$pid_file"
+    # The working folder of the entrypoint can be a folder that the user cannot enter, and each
+    # podman command of the daemon then fails. So the daemon runs in /.
+    # shellcheck disable=SC2016 # sh -c expands $$, $1 and $2.
+    run='cd / && echo $$ > "$1" && exec "$2"'
+    if [ "$2" -eq 0 ]; then
+        setsid -f sh -c "$run" sh "$pid_file" "$HEALTHCHECKD" < /dev/null > "$log" 2>&1
+    else
+        # The user cannot make a file in RUN_DIR, which root owns. The shell writes the PID as
+        # the user, so root makes the file for the user first.
+        install -o "$1" -m 0644 /dev/null "$pid_file"
+        setsid -f runuser -u "$1" -- env HOME="$home" XDG_RUNTIME_DIR="$run_dir" \
+            sh -c "$run" sh "$pid_file" "$HEALTHCHECKD" < /dev/null > "$log" 2>&1
+    fi
+}
+# install.sh installs no daemon on an image that cannot run it.
+if [ -x "$HEALTHCHECKD" ]; then
+    start_healthcheck root 0
+    if [ "$user" != "root" ]; then
+        start_healthcheck "$user" "$uid"
+    fi
 fi
 
 # The start time of PID 1 is field 22 of /proc/1/stat. Field 2 can hold spaces, so the
