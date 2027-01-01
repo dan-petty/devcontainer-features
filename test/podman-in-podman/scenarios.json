@@ -136,5 +136,18 @@
                 "dockerCompat": true
             }
         }
+    },
+    "restart": {
+        "image": "debian:sid",
+        "remoteUser": "vscode",
+        "features": {
+            "ghcr.io/devcontainers/features/common-utils:2": {
+                "username": "vscode",
+                "installZsh": false,
+                "installOhMyZsh": false,
+                "upgradePackages": false
+            },
+            "podman-in-podman": {}
+        }
     }
 }
