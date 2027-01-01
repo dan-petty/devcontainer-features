@@ -1,6 +1,6 @@
 {
     "id": "podman-in-podman",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "name": "Podman in Podman",
     "description": "Runs a Podman engine in the dev container. The remote user runs rootless Podman, and sudo runs rootful Podman.",
     "documentationURL": "https://github.com/dan-petty/devcontainer-features/tree/main/src/podman-in-podman",

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The `podman-in-podman` Feature runs Podman engines inside a dev container without systemd. This capability covers how containers of those engines get scheduled health-check results, so compose services can wait for a healthy service.
+The `podman-in-podman` Feature runs Podman engines inside a dev container without systemd. This capability covers the state that the engines have at each start of the dev container, and how their containers get scheduled health-check results, so compose services can wait for a healthy service.
 
 ## Requirements
 
@@ -38,3 +38,18 @@ With `dockerCompat` true and `compose=podman-compose`, a compose service with a 
 #### Scenario: Compose up wait exits and starts the dependent service
 - **WHEN** the scenario `healthcheck` runs `timeout 60 docker compose up -d`, with `--wait` where `podman-compose` has the option, in a project where service `b` depends on service `a` with `condition: service_healthy` and `a` has a 2 s health check
 - **THEN** the command exits 0, and `podman ps` shows `a` as healthy and `b` as running in 30 seconds.
+
+### Requirement: Remove the Podman state of the last start
+At each start of the container, `podman-init.sh` SHALL remove the runtime files that Podman and crun keep of the last start, before its first `podman` command. It SHALL keep the logins in `auth.json`, and SHALL NOT remove a folder that is a mount. A later run in the same start SHALL remove nothing.
+
+#### Scenario: A container ran at the last stop
+- **WHEN** a nested container ran at the stop of the dev container, and the host has a different boot ID at the next start
+- **THEN** `podman info` exits 0 for root and for the remote user, `podman ps` does not show the nested container, `podman start` starts it, and `auth.json` is still there.
+
+#### Scenario: A rootful container has a fixed address
+- **WHEN** a rootful container with `--ip` ran at the stop of the dev container
+- **THEN** `podman start` starts it again with the same address.
+
+#### Scenario: A second run in the same start
+- **WHEN** a nested container runs and `sudo /usr/local/share/podman-init.sh true` runs again
+- **THEN** the nested container still runs and answers `podman exec`.

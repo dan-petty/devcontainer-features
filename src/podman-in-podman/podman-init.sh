@@ -14,11 +14,20 @@ RUN_DIR=/run/podman-in-podman
 # started", so the setup can still run when a tool starts. The marker tells that it ended.
 # It holds the start time of PID 1, which is new at each start of the container.
 READY=$RUN_DIR/ready
+# The boot ID of the host and the start time of PID 1 when the script last removed the old
+# state of Podman.
+STARTED=$RUN_DIR/started
 PID_FILE=$RUN_DIR/podman-service.pid
 LOG=$RUN_DIR/podman-service.log
 SOCK=/run/podman/podman.sock
 # The full path, because the PATH that sudo gives on Debian sid does not hold /usr/local/bin.
 HEALTHCHECKD=/usr/local/bin/podman-healthcheckd
+
+# The start time of PID 1 is field 22 of /proc/1/stat. Field 2 can hold spaces, so the
+# fields count from its ")". podman-check.sh reads the same value.
+pid1_start_time() {
+    sed 's/.*) //' /proc/1/stat | cut -d' ' -f20
+}
 
 finish() {
     if [ "$#" -gt 0 ]; then
@@ -41,6 +50,41 @@ user=${PODMAN_USER:-root}
 # The marker of an earlier start is not valid for this start.
 mkdir -p "$RUN_DIR"
 rm -f "$READY"
+
+# Each start of the container is a boot for Podman: no process and no mount of the last
+# start exists. On a computer, /run is then empty. Here the runtime files stay, so Podman
+# shows a dead container as "Up", and after a reboot of the host each podman command fails
+# with "an unhandled reboot has occurred". Remove the files once for each start, before the
+# first podman command. A later run must not remove them, because containers can run.
+root_dev=$(stat -c %d /)
+remove_old_state() { # PATH...
+    for path; do
+        # A folder on a different file system is a mount, and it can belong to the host.
+        if [ "$(stat -c %d "$path" 2> /dev/null)" = "$root_dev" ]; then
+            rm -rf --one-file-system "$path" ||
+                echo "(!) podman-init.sh: cannot remove all of $path. Podman can show the state of the last start." >&2
+        fi
+    done
+}
+this_start="$(cat /proc/sys/kernel/random/boot_id) $(pid1_start_time)"
+if [ "$(cat "$STARTED" 2> /dev/null)" != "$this_start" ]; then
+    user_run=/run/user/$(id -u "$user")
+    # Rootful Podman keeps its addresses and its name server in /run/containers/networks
+    # under Docker, and in /run/containers/storage/networks under rootless Podman.
+    remove_old_state /run/libpod /run/crun /run/containers/storage /run/containers/networks \
+        "$user_run/libpod" "$user_run/crun"
+    # auth.json holds the logins of the user. The user can replace the folder with a link,
+    # and root must not remove the files behind it.
+    if [ ! -L "$user_run/containers" ]; then
+        for entry in "$user_run"/containers/*; do
+            case "$entry" in
+                */auth.json) ;;
+                *) remove_old_state "$entry" ;;
+            esac
+        done
+    fi
+    echo "$this_start" > "$STARTED"
+fi
 
 # a. Make the root mount shared, as moby hack/dind does. Rootless Podman otherwise
 # warns that "/" is not a shared mount.
@@ -207,8 +251,6 @@ if [ -x "$HEALTHCHECKD" ]; then
     fi
 fi
 
-# The start time of PID 1 is field 22 of /proc/1/stat. Field 2 can hold spaces, so the
-# fields count from its ")". podman-check.sh reads the same value.
-sed 's/.*) //' /proc/1/stat | cut -d' ' -f20 > "$READY"
+pid1_start_time > "$READY"
 
 finish "$@"
